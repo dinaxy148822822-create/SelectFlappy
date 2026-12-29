@@ -1,0 +1,121 @@
+name: Build DEB
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.xm'
+      - '**.h'
+      - '**.json'
+      - '**.c'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'packaging/**'
+      - 'Makefile'
+      - 'control'
+      - 'SelectFlappy.plist'
+      - 'RELEASE-NOTES-RU.md'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test portable game logic
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_game.c -lm -o "$RUNNER_TEMP/selectflappy-test-game"
+          "$RUNNER_TEMP/selectflappy-test-game"
+      - name: Test pixel-art renderer
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_render.c -lm -o "$RUNNER_TEMP/selectflappy-test-render"
+          "$RUNNER_TEMP/selectflappy-test-render"
+      - name: Test sound synthesis
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_sound.c -lm -o "$RUNNER_TEMP/selectflappy-test-sound"
+          "$RUNNER_TEMP/selectflappy-test-sound"
+      - name: Test multilingual triggers
+        run: |
+          node tests/test_selection.js
+          clang -fobjc-arc -framework Foundation tests/test_triggers.m -o "$RUNNER_TEMP/selectflappy-test-triggers"
+          "$RUNNER_TEMP/selectflappy-test-triggers"
+      - name: Test per-letter intro colors and lifecycle guards
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_intro_colors.c -lm -o "$RUNNER_TEMP/selectflappy-test-intro"
+          "$RUNNER_TEMP/selectflappy-test-intro"
+          python3 tests/test_intro_source.py
+      - name: Check variant metadata and renderer glyphs
+        run: |
+          python3 tests/test_variants.py
+          node tests/test_glyphs.js
+  build:
+    needs: test
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          brew list --versions make >/dev/null || brew install make
+          brew list --versions ldid >/dev/null || brew install ldid
+          brew list --versions xz >/dev/null || brew install xz
+          brew list --versions dpkg >/dev/null || brew install dpkg
+      - name: Install Theos and SDK
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
+          git -C "$RUNNER_TEMP/theos-sdks" sparse-checkout set iPhoneOS16.5.sdk
+          mkdir -p "$HOME/theos/sdks"
+          cp -R "$RUNNER_TEMP/theos-sdks/"*.sdk "$HOME/theos/sdks/"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+      # Build all three variants on one runner: one Theos install, and no matrix
+      # job can be lost to a separate macOS runner queue timeout.
+      - name: Build all package variants
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for VARIANT in rootless rootful rootful-legacy; do
+            rm -rf packages .theos
+            bash scripts/build.sh "$VARIANT"
+            VERSION="$(awk '/^Version:/{print $2; exit}' control)"
+            for DEB in packages/*.deb; do
+              python3 tests/validate_package.py "$VARIANT" "$DEB"
+              cp "$DEB" "dist/SelectFlappy_${VERSION}_${VARIANT}.deb"
+            done
+            test -f "dist/SelectFlappy_${VERSION}_${VARIANT}.deb"
+          done
+          test "$(find dist -name '*.deb' | wc -l | tr -d ' ')" = 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SelectFlappy-packages
+          path: dist/*.deb
+          if-no-files-found: error
+  release:
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SelectFlappy-packages
+          path: dist
+      - name: Publish all three packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(awk '/^Version:/{print $2; exit}' control)"
+          test "$(find dist -name '*.deb' | wc -l | tr -d ' ')" = 3
+          if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "v${VERSION}" dist/*.deb --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "v${VERSION}" dist/*.deb \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "SelectFlappy ${VERSION}" \
+              --notes-file RELEASE-NOTES-RU.md
+          fi
