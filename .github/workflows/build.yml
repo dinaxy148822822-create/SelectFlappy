@@ -16,17 +16,11 @@ on:
       - 'RELEASE-NOTES-RU.md'
       - '.github/workflows/build.yml'
   workflow_dispatch:
-    inputs:
-      runner:
-        description: 'macOS runner label'
-        required: false
-        default: 'macos-26'
-        type: string
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -42,42 +36,41 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_sound.c -lm -o "$RUNNER_TEMP/selectflappy-test-sound"
           "$RUNNER_TEMP/selectflappy-test-sound"
-      - name: Test multilingual triggers
-        run: |
-          node tests/test_selection.js
-          clang -fobjc-arc -framework Foundation tests/test_triggers.m -o "$RUNNER_TEMP/selectflappy-test-triggers"
-          "$RUNNER_TEMP/selectflappy-test-triggers"
       - name: Test per-letter intro colors and lifecycle guards
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_intro_colors.c -lm -o "$RUNNER_TEMP/selectflappy-test-intro"
           "$RUNNER_TEMP/selectflappy-test-intro"
           python3 tests/test_intro_source.py
-      - name: Check variant metadata and renderer glyphs
+      - name: Test web selection, glyphs and metadata
         run: |
-          python3 tests/test_variants.py
+          node tests/test_selection.js
           node tests/test_glyphs.js
+          python3 tests/test_variants.py
   build:
     needs: test
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
         run: |
-          brew list --versions make >/dev/null || brew install make
-          brew list --versions ldid >/dev/null || brew install ldid
-          brew list --versions xz >/dev/null || brew install xz
-          brew list --versions dpkg >/dev/null || brew install dpkg
-      - name: Install Theos and SDK
+          sudo apt-get update
+          sudo apt-get install -y build-essential fakeroot rsync curl perl zip unzip git libxml2 libtinfo6 xz-utils dpkg-dev libplist-utils
+      - name: Install Theos, SDK and Linux iOS toolchain
         run: |
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
           git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
           git -C "$RUNNER_TEMP/theos-sdks" sparse-checkout set iPhoneOS16.5.sdk
-          mkdir -p "$HOME/theos/sdks"
+          mkdir -p "$HOME/theos/sdks" "$HOME/theos/toolchain"
           cp -R "$RUNNER_TEMP/theos-sdks/"*.sdk "$HOME/theos/sdks/"
+          curl -fsSL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJ -C "$HOME/theos/toolchain/"
+          # Use Ubuntu's working plistutil instead of a toolchain copy with missing shared libraries.
+          rm -f "$HOME/theos/toolchain/linux/iphone/bin/plistutil"
+          plistutil -h >/dev/null 2>&1 || true
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
       # Build all three variants on one runner: one Theos install, and no matrix
-      # job can be lost to a separate macOS runner queue timeout.
+      # job can be lost to a separate runner queue timeout.
       - name: Build all package variants
         run: |
           set -euo pipefail

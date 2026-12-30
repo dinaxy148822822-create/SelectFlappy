@@ -38,7 +38,7 @@
 
 ## Совместимость и установка
 
-Готовые `.deb` собираются GitHub Actions (workflow «Build DEB» на `macos-26` с Xcode-тулчейном) и прикладываются к релизу [v1.0.0](https://github.com/dinaxy148822822-create/SelectFlappy/releases/tag/v1.0.0):
+Готовые `.deb` собираются GitHub Actions (workflow «Build DEB» на `ubuntu-24.04` с Theos и Linux-тулчейном для iOS) и прикладываются к релизу [v1.0.0](https://github.com/dinaxy148822822-create/SelectFlappy/releases/tag/v1.0.0):
 
 | Вариант | Пакет | iOS | Архитектуры |
 |---|---|---|---|
@@ -65,7 +65,7 @@ export THEOS="$HOME/theos"
 bash scripts/build.sh rootless        # или rootful, rootful-legacy
 ```
 
-Скрипт копирует `packaging/<variant>.control` в `control`, запускает `make clean package` с нужным `PACKAGE_VARIANT`. Workflow `.github/workflows/build.yml` в одном job на `macos-15` последовательно собирает все три варианта, проверяет пакеты (`tests/validate_package.py`) и создаёт релиз.
+Скрипт копирует `packaging/<variant>.control` в `control`, запускает `make clean package` с нужным `PACKAGE_VARIANT`. Workflow `.github/workflows/build.yml` на `ubuntu-24.04` ставит Theos, SDK и Linux-тулчейн, последовательно собирает все три варианта, проверяет пакеты (`tests/validate_package.py`) и создаёт релиз.
 
 ## Тесты
 
@@ -116,7 +116,7 @@ tests/                    переносимые и CI-тесты
 ## Что проверено, а что нет
 
 - **Проверено локально:** переносимая логика (`test_game.c`), рендерер (`test_render.c`), синтез звука (`test_sound.c`), палитра (`test_intro_colors.c`), JS-выбор слов (`test_selection.js`), пиксельные глифы (`test_glyphs.js`), проверки исходников и метаданных (`test_intro_source.py`, `test_variants.py`).
-- **Проверено в CI:** workflow «Build DEB» собирает все три `.deb` на `macos-15` с Xcode-тулчейном, проверяет архитектуры через `lipo`, версию, путь установки и `SelectFlappy.plist`; пакеты публикуются в релизе `v1.0.0` и включаются в Sileo-источник sayadev.
+- **Проверено в CI:** workflow «Build DEB» собирает все три `.deb` на `ubuntu-24.04` с Theos и Linux-тулчейном для iOS, проверяет архитектуры через `lipo`, версию, путь установки и `SelectFlappy.plist`; пакеты публикуются в релизе `v1.0.0` и включаются в Sileo-источник sayadev.
 - **Не проверено:** поведение на реальном устройстве — оверлей и хуки в конкретных приложениях, ощущения от управления и плавности, воспроизведение звука через `SystemSoundID` на iOS 12–16, совместимость с конкретными джейлбрейками и версиями инжектора.
 
 Известные ограничения, унаследованные от подхода SelectBlocks: игра запускается только из полей `UITextView`, `UITextField` и `WKWebView` (не из произвольных экранов), не запускается в SpringBoard и «Настройках», не работает в защищённых полях ввода, не открывается повторно раньше чем через 2 секунды после закрытия. Это компактная оригинальная вариация жанра «одна кнопка», а не эмулятор аркадного автомата.
