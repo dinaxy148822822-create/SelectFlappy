@@ -68,11 +68,6 @@ static void PixelText(NSString *text,CGPoint origin,CGFloat scale,UIColor *color
   for(int y=0;y<7;y++)for(int x=0;x<5;x++)if([glyph characterAtIndex:y*5+x]=='1')UIRectFill(CGRectMake(origin.x+(n*6+x)*scale,origin.y+y*scale,scale,scale));
  }
 }
-static void RetroPanel(CGRect rect) {
- [[UIColor colorWithRed:.28 green:.40 blue:.64 alpha:1] setFill];UIRectFill(rect);
- [[UIColor colorWithRed:.78 green:.84 blue:.96 alpha:1] setFill];UIRectFill(CGRectInset(rect,1,1));
- [[UIColor colorWithRed:.055 green:.075 blue:.14 alpha:1] setFill];UIRectFill(CGRectInset(rect,3,3));
-}
 // Flappy board: renders the 144x256 RGBA pixel-art framebuffer scaled with
 // nearest-neighbour sampling. A touch anywhere on the field is a flap.
 @interface SPFlappyBoard : UIView {
@@ -86,7 +81,7 @@ static void RetroPanel(CGRect rect) {
  if((self=[super init])){
   self.backgroundColor=UIColor.clearColor;self.opaque=NO;self.contentMode=UIViewContentModeRedraw;self.multipleTouchEnabled=NO;self.exclusiveTouch=YES;
   _pixels=(uint8_t *)calloc((size_t)FL_W*FL_H*4,1);
-  self.isAccessibilityElement=YES;self.accessibilityLabel=@"Поле Flappy Bird";self.accessibilityHint=@"Коснитесь, чтобы взлететь";self.accessibilityTraits=UIAccessibilityTraitButton;
+  self.isAccessibilityElement=YES;self.accessibilityLabel=@"Игровое поле";self.accessibilityHint=@"Коснитесь, чтобы взлететь";self.accessibilityTraits=UIAccessibilityTraitButton;
  }
  return self;
 }
@@ -101,20 +96,28 @@ static void RetroPanel(CGRect rect) {
  CGDataProviderRef provider=CGDataProviderCreateWithData(NULL,_pixels,(size_t)FL_W*FL_H*4,NULL);
  CGImageRef image=CGImageCreate(FL_W,FL_H,8,32,FL_W*4,space,(CGBitmapInfo)(kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big),provider,NULL,true,kCGRenderingIntentDefault);
  CGDataProviderRelease(provider);CGColorSpaceRelease(space);if(!image)return;
- CGFloat scale=MIN((size.width-8.0)/FL_W,(size.height-8.0)/FL_H);
- if(scale>0.0){
-  CGFloat drawW=FL_W*scale,drawH=FL_H*scale;
-  CGFloat ox=round((size.width-drawW)/2.0),oy=round((size.height-drawH)/2.0);
-  RetroPanel(CGRectMake(ox-3,oy-3,drawW+6,drawH+6));
-  CGContextSaveGState(c);
-  CGContextSetInterpolationQuality(c,kCGInterpolationNone);
-  CGContextDrawImage(c,CGRectMake(ox,oy,drawW,drawH),image);
-  CGContextRestoreGState(c);
- }
+ // Cover the whole screen, cropping the sides on tall phones instead of letterboxing.
+ CGFloat scale=MAX(size.width/(CGFloat)FL_W,size.height/(CGFloat)FL_H);
+ CGFloat drawW=FL_W*scale,drawH=FL_H*scale;
+ CGFloat ox=round((size.width-drawW)/2.0),oy=round((size.height-drawH)/2.0);
+ CGContextSaveGState(c);
+ CGContextClipToRect(c,CGRectMake(0,0,size.width,size.height));
+ CGContextSetInterpolationQuality(c,kCGInterpolationNone);
+ // UIKit already flips the drawing context; flip back so framebuffer rows read top-down.
+ CGContextTranslateCTM(c,ox,oy+drawH);
+ CGContextScaleCTM(c,1.0,-1.0);
+ CGContextDrawImage(c,CGRectMake(0,0,drawW,drawH),image);
+ CGContextRestoreGState(c);
  CGImageRelease(image);
  (void)rect;
 }
 - (void)dealloc {free(_pixels);}
+@end
+// Transparent container above the full-screen board: taps land on controls, empty areas fall through to the field.
+@interface SPOverlayView : UIView
+@end
+@implementation SPOverlayView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {UIView *hit=[super hitTest:point withEvent:event];return hit==self?nil:hit;}
 @end
 // Custom, bevelled arcade keys with original pixel captions.
 static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
@@ -160,11 +163,9 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
 @property(nonatomic,strong) CADisplayLink *link;
 @property(nonatomic,strong) SPAudio *audio;
 @property(nonatomic,strong) SPControl *soundButton;
-@property(nonatomic,strong) UIStackView *surface;
+@property(nonatomic,strong) SPOverlayView *surface;
 @property(nonatomic,strong) UIButton *pauseButton;
 @property(nonatomic,strong) SPFlappyBoard *board;
-@property(nonatomic,strong) SPControl *flapButton;
-@property(nonatomic,strong) NSLayoutConstraint *flapHeight;
 @property(nonatomic,strong) UILabel *logo;
 @property(nonatomic,strong) UILabel *introWord;
 @property(nonatomic,strong) UIFont *entryFont;
@@ -189,11 +190,14 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
  if(!valid)flGameNew(&_game,arc4random());
  _paused=valid&&_game.phase!=FL_PHASE_OVER;
  _best=(int)[d integerForKey:@"SelectFlappy.best.v1"];if(_best<0)_best=0;_game.best=MAX(_game.best,_best);
- UIScrollView *scroll=[[UIScrollView alloc]init];scroll.translatesAutoresizingMaskIntoConstraints=NO;scroll.delaysContentTouches=NO;scroll.canCancelContentTouches=NO;scroll.bounces=NO;scroll.alwaysBounceVertical=NO;scroll.alwaysBounceHorizontal=NO;scroll.showsVerticalScrollIndicator=NO;scroll.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;[self.view addSubview:scroll];
- UIStackView *root=[[UIStackView alloc]init];self.surface=root;root.axis=UILayoutConstraintAxisVertical;root.spacing=6;root.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;root.translatesAutoresizingMaskIntoConstraints=NO;[scroll addSubview:root];
+ // Full-bleed game board behind a transparent control overlay.
+ SPOverlayView *surface=[[SPOverlayView alloc]init];self.surface=surface;surface.translatesAutoresizingMaskIntoConstraints=NO;surface.backgroundColor=UIColor.clearColor;[self.view addSubview:surface];
+ [NSLayoutConstraint activateConstraints:@[[surface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[surface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[surface.topAnchor constraintEqualToAnchor:self.view.topAnchor],[surface.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]]];
+ self.board=[[SPFlappyBoard alloc]init];self.board.translatesAutoresizingMaskIntoConstraints=NO;self.board.game=&_game;self.board.onTap=^{[weakSelf tapFlap];};[surface addSubview:self.board];
+ [NSLayoutConstraint activateConstraints:@[[self.board.leadingAnchor constraintEqualToAnchor:surface.leadingAnchor],[self.board.trailingAnchor constraintEqualToAnchor:surface.trailingAnchor],[self.board.topAnchor constraintEqualToAnchor:surface.topAnchor],[self.board.bottomAnchor constraintEqualToAnchor:surface.bottomAnchor]]];
  UILayoutGuide *safe=self.view.safeAreaLayoutGuide;
- [NSLayoutConstraint activateConstraints:@[[scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],[scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],[scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],[scroll.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],[root.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:16],[root.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-16],[root.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:6],[root.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-6],[root.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-32],[root.heightAnchor constraintGreaterThanOrEqualToAnchor:scroll.frameLayoutGuide.heightAnchor constant:-12]]];
- NSLayoutConstraint *preferredHeight=[root.heightAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.heightAnchor constant:-12];preferredHeight.priority=750;preferredHeight.active=YES;
+ UIStackView *root=[[UIStackView alloc]init];root.axis=UILayoutConstraintAxisVertical;root.spacing=6;root.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;root.translatesAutoresizingMaskIntoConstraints=NO;[surface addSubview:root];
+ [NSLayoutConstraint activateConstraints:@[[root.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],[root.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],[root.topAnchor constraintEqualToAnchor:safe.topAnchor constant:6]]];
  UILabel *title=[[UILabel alloc]init];self.logo=title;UIFont *font=[UIFont systemFontOfSize:34 weight:UIFontWeightBlack];UIFontDescriptor *fd=[font.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitItalic];if(fd)font=[UIFont fontWithDescriptor:fd size:34];
  NSString *heading=self.entryWord.length?[self.entryWord uppercaseString]:@"FLAPPY BIRD";
  title.attributedText=[[NSAttributedString alloc]initWithString:heading attributes:@{NSFontAttributeName:font,NSKernAttributeName:@(-1.0),NSForegroundColorAttributeName:[UIColor colorWithRed:1 green:.84 blue:.20 alpha:1],NSStrokeColorAttributeName:[UIColor colorWithWhite:.98 alpha:1],NSStrokeWidthAttributeName:@(-2)}];title.accessibilityLabel=heading;title.textAlignment=NSTextAlignmentCenter;title.adjustsFontSizeToFitWidth=YES;title.minimumScaleFactor=.5;
@@ -204,23 +208,12 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
  self.pauseButton=[self button:@"Пауза" caption:@"PAUSE" utility:YES prominent:YES action:^{[weakSelf pauseAction];}];
  NSArray *utilities=@[self.pauseButton,[self button:@"Новая игра" caption:@"RESET" utility:YES prominent:NO action:^{[weakSelf restartAction];}],[self button:@"Выйти" caption:@"EXIT" utility:YES prominent:NO action:^{[weakSelf closeGame];}]];
  UIStackView *toolbar=[[UIStackView alloc]initWithArrangedSubviews:utilities];toolbar.spacing=8;toolbar.distribution=UIStackViewDistributionFillEqually;[toolbar.heightAnchor constraintEqualToConstant:44].active=YES;[root addArrangedSubview:toolbar];
- // The board is the only flexible row, so the whole game fits without scrolling.
- self.board=[[SPFlappyBoard alloc]init];self.board.game=&_game;self.board.onTap=^{[weakSelf tapFlap];};
- [self.board setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];[self.board setContentCompressionResistancePriority:100 forAxis:UILayoutConstraintAxisVertical];
- [self.board.heightAnchor constraintGreaterThanOrEqualToConstant:150].active=YES;[root addArrangedSubview:self.board];
- self.status=[[UILabel alloc]init];self.status.font=[UIFont systemFontOfSize:14 weight:UIFontWeightMedium];self.status.textColor=[UIColor colorWithWhite:.78 alpha:1];self.status.textAlignment=NSTextAlignmentCenter;[self.status.heightAnchor constraintEqualToConstant:20].active=YES;self.status.adjustsFontSizeToFitWidth=YES;self.status.minimumScaleFactor=.85;self.status.lineBreakMode=NSLineBreakByTruncatingTail;[root addArrangedSubview:self.status];
- // One large FLAP key under the field; the whole board is tappable too.
- SPControl *flap=(SPControl *)[self button:@"Взлететь" caption:@"FLAP" utility:NO prominent:YES action:^{[weakSelf tapFlap];}];
- self.flapButton=flap;self.flapHeight=[flap.heightAnchor constraintEqualToConstant:100.0];self.flapHeight.active=YES;[root addArrangedSubview:flap];
+ // Status text floats over the bottom of the field; the whole field is the flap input.
+ self.status=[[UILabel alloc]init];self.status.font=[UIFont systemFontOfSize:14 weight:UIFontWeightMedium];self.status.textColor=[UIColor colorWithWhite:.92 alpha:1];self.status.textAlignment=NSTextAlignmentCenter;[self.status.heightAnchor constraintEqualToConstant:20].active=YES;self.status.translatesAutoresizingMaskIntoConstraints=NO;self.status.adjustsFontSizeToFitWidth=YES;self.status.minimumScaleFactor=.85;self.status.lineBreakMode=NSLineBreakByTruncatingTail;self.status.userInteractionEnabled=NO;self.status.layer.shadowColor=UIColor.blackColor.CGColor;self.status.layer.shadowOpacity=.85;self.status.layer.shadowRadius=2;self.status.layer.shadowOffset=CGSizeMake(0,1);[surface addSubview:self.status];
+ [NSLayoutConstraint activateConstraints:@[[self.status.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],[self.status.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],[self.status.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-6]]];
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(background:) name:UIApplicationWillResignActiveNotification object:nil];
  self.link=[CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];self.link.preferredFramesPerSecond=60;[self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
  [self refresh];
-}
-- (void)viewDidLayoutSubviews {
- [super viewDidLayoutSubviews];
- // Keep the field large while leaving a comfortable thumb target for FLAP.
- CGFloat h=self.view.bounds.size.height,target=h<600.0?88.0:(h<720.0?100.0:112.0);
- if(fabs(self.flapHeight.constant-target)>0.5)self.flapHeight.constant=target;
 }
 - (NSAttributedString *)introText:(NSAttributedString *)base elapsed:(double)elapsed {
  if(!base.length)return base;
@@ -289,7 +282,7 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
  if(ev&FL_EV_SCORE)[self.audio play:SPFX_SCORE];
  if(ev&FL_EV_FLAP)[self.audio play:SPFX_FLAP];
 }
-// Every tap on the field or the FLAP key flies on touch-down.
+// Every tap on the full-screen field flies on touch-down.
 - (void)tapFlap {
  if(_closing||_entryRunning||_paused)return;
  if(_game.phase==FL_PHASE_OVER&&_game.stateTime<=0.45)return;
@@ -325,11 +318,11 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
 - (void)refresh {
  _best=MAX(_best,_game.best);_game.best=_best;
  NSString *status;
- if(_game.phase==FL_PHASE_OVER)status=@"Игра окончена · FLAP — заново";
+ if(_game.phase==FL_PHASE_OVER)status=@"Игра окончена · коснись поля — начнём заново";
  else if(_paused)status=@"Пауза · нажми PLAY";
  else if(_game.phase==FL_PHASE_READY)status=@"Приготовься!";
  else if(_game.phase==FL_PHASE_DYING)status=@"Ой!";
- else status=@"Тапай по полю или жми FLAP";
+ else status=@"Коснись поля, чтобы взлететь";
  if(![self.status.text isEqualToString:status])self.status.text=status;
  self.board.alpha=_paused?.20:1;
  SPControl *pause=(SPControl *)self.pauseButton;NSString *caption=_paused?@"PLAY":@"PAUSE";

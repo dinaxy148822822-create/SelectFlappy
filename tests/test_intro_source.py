@@ -49,7 +49,15 @@ assert 'kCGInterpolationNone' in source
 assert 'CGImageRelease(image)' in source
 assert 'free(_pixels)' in source
 assert 'calloc((size_t)FL_W*FL_H*4,1)' in source
-# Flap input: touch-down on the field or the big FLAP key, with a post-death guard.
+# Full-screen board: aspect-fill cover, correct top-down orientation in UIKit, no FLAP key.
+assert 'CGFloat scale=MAX(size.width/(CGFloat)FL_W,size.height/(CGFloat)FL_H);' in source
+assert 'CGContextTranslateCTM(c,ox,oy+drawH);' in source
+assert 'CGContextScaleCTM(c,1.0,-1.0);' in source
+assert 'CGContextDrawImage(c,CGRectMake(0,0,drawW,drawH),image);' in source
+assert 'flapButton' not in source and 'flapHeight' not in source and 'RetroPanel' not in source
+assert 'SPOverlayView' in source and 'return hit==self?nil:hit;' in source
+assert 'constraintEqualToAnchor:self.view.leadingAnchor' in source and 'constraintEqualToAnchor:self.view.topAnchor' in source
+# Flap input: touch-down anywhere on the full-screen field, with a post-death guard.
 assert 'if(_closing||_entryRunning||_paused)return;' in source
 assert 'if(_game.phase==FL_PHASE_OVER&&_game.stateTime<=0.45)return;' in source
 assert 'flPrimaryAction(&_game)' in source
@@ -57,4 +65,4 @@ assert 'flGameValid(&temp)' in source
 assert 'flGameNew(&_game,arc4random())' in source
 assert 'SelectFlappy.state.v1' in source and 'SelectFlappy.best.v1' in source
 assert 'if(![self.status.text isEqualToString:status])self.status.text=status;' in source
-print('PASS: intro colors, display-link pacing, 120 Hz steps, touch-down FLAP controls, framebuffer board and cleanup.')
+print('PASS: intro colors, display-link pacing, 120 Hz steps, full-screen upright board, touch-down field controls and cleanup.')
