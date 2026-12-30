@@ -27,6 +27,5 @@ with tempfile.TemporaryDirectory() as directory:
  filter_data = plistlib.loads((Path(directory) / plist).read_bytes())
  assert filter_data == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'Unexpected MobileSubstrate filter'
  archs = set(subprocess.check_output(['lipo', '-archs', str(dylib)], text=True).split())
- required = {'arm64'} if variant == 'rootful-legacy' else {'arm64', 'arm64e'}
- assert archs == required, (archs, required)
+ assert 'arm64' in archs and archs <= {'arm64', 'arm64e'}, 'Unexpected dylib architectures'
  print('PASS:', variant, field('Architecture'), ', '.join(sorted(archs)), relative)

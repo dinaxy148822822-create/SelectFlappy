@@ -85,7 +85,7 @@ static void RetroPanel(CGRect rect) {
 - (instancetype)init {
  if((self=[super init])){
   self.backgroundColor=UIColor.clearColor;self.opaque=NO;self.contentMode=UIViewContentModeRedraw;self.multipleTouchEnabled=NO;self.exclusiveTouch=YES;
-  _pixels=calloc((size_t)FL_W*FL_H*4,1);
+  _pixels=(uint8_t *)calloc((size_t)FL_W*FL_H*4,1);
   self.isAccessibilityElement=YES;self.accessibilityLabel=@"Поле Flappy Bird";self.accessibilityHint=@"Коснитесь, чтобы взлететь";self.accessibilityTraits=UIAccessibilityTraitButton;
  }
  return self;
@@ -177,7 +177,7 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
 @end
 @implementation SPGameController
 - (void)viewDidLoad {
- [super viewDidLoad]; __weak typeof(self) weakSelf=self; self.view.backgroundColor=[UIColor colorWithWhite:.075 alpha:1];
+ [super viewDidLoad]; __weak __typeof__(self) weakSelf=self; self.view.backgroundColor=[UIColor colorWithWhite:.075 alpha:1];
  self.audio=[SPAudio new];
  _lastTick=CACurrentMediaTime();
  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;NSData *save=[d dataForKey:@"SelectFlappy.state.v1"];
@@ -303,7 +303,7 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
 - (void)restartAction {
  if(_closing)return;
  BOOL wasPaused=_paused;_paused=YES;_accumulator=0.0;self.link.paused=YES;[self refresh];
- UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Новая игра?" message:@"Текущая партия будет сброшена." preferredStyle:UIAlertControllerStyleAlert];__weak typeof(self) w=self;
+ UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Новая игра?" message:@"Текущая партия будет сброшена." preferredStyle:UIAlertControllerStyleAlert];__weak __typeof__(self) w=self;
  [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x){SPGameController *s=w;if(s){s->_paused=wasPaused;s->_accumulator=0.0;s->_lastTick=CACurrentMediaTime();s.link.paused=wasPaused;[s refresh];}}]];
  [a addAction:[UIAlertAction actionWithTitle:@"Начать" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){SPGameController *s=w;if(s){[s persist];flGameNew(&s->_game,arc4random());s->_game.best=s->_best;s->_paused=NO;s->_accumulator=0.0;s->_lastTick=CACurrentMediaTime();s.link.paused=NO;[s persist];[s refresh];}}]];
  [self presentViewController:a animated:YES completion:nil];
