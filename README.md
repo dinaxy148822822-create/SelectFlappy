@@ -38,13 +38,13 @@
 
 ## Совместимость и установка
 
-Готовые `.deb` прикладываются к релизу [v1.0.0](https://github.com/dinaxy148822822-create/SelectFlappy/releases/tag/v1.0.0). Из-за затянувшейся очереди GitHub Actions macOS-раннеры так и не запустились, поэтому пакеты собраны локально: `Tweak.xm` прогнан через `logos.pl`, скомпилирован и слинкован LLVM/Clang 23.1.7 с iOS SDK, подписан ad-hoc (`rcodesign`), упакован в `ar`/`tar.gz`. В бинарнике один срез **arm64** — он загружается и на arm64-устройствах, и на arm64e (обратная совместимость ABI); при сборке через `Makefile`/CI в нём будет два среза, `arm64` и `arm64e`. Каждый вариант собран под свою минимальную версию iOS (15.0 для `rootless`, 14.0 для `rootful`, 12.0 для `rootful-legacy`) и с корректной привязкой к `CydiaSubstrate`: в `rootless` — `@rpath/CydiaSubstrate.framework/CydiaSubstrate` и rpath-пути `/var/jb/Library/Frameworks`, `/var/jb/usr/lib`, `@loader_path/.jbroot/...`; в `rootful` и `rootful-legacy` — `/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate`.
+Готовые `.deb` прикладываются к релизу [v1.0.1](https://github.com/dinaxy148822822-create/SelectFlappy/releases/tag/v1.0.1). Из-за затянувшейся очереди GitHub Actions macOS-раннеры так и не запустились, поэтому пакеты собраны локально: `Tweak.xm` прогнан через `logos.pl`, скомпилирован и слинкован LLVM/Clang 23.1.7 с iOS SDK, подписан ad-hoc (`rcodesign`), упакован в `ar`/`tar.gz`. В бинарнике один срез **arm64** — он загружается и на arm64-устройствах, и на arm64e (обратная совместимость ABI); при сборке через `Makefile`/CI в нём будет два среза, `arm64` и `arm64e`. Каждый вариант собран под свою минимальную версию iOS (15.0 для `rootless`, 14.0 для `rootful`, 12.0 для `rootful-legacy`) и с корректной привязкой к `CydiaSubstrate`: в `rootless` — `@rpath/CydiaSubstrate.framework/CydiaSubstrate` и rpath-пути `/var/jb/Library/Frameworks`, `/var/jb/usr/lib`, `@loader_path/.jbroot/...`; в `rootful` и `rootful-legacy` — `/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate`.
 
-| Вариант | Пакет | iOS | Архитектуры в v1.0.0 |
+| Вариант | Пакет | iOS | Архитектуры в v1.0.1 |
 |---|---|---|---|
-| `rootless` | `SelectFlappy_1.0.0_rootless.deb` | 15.0+ | arm64 (совместим с arm64e) |
-| `rootful` | `SelectFlappy_1.0.0_rootful.deb` | 14.0+ | arm64 (совместим с arm64e) |
-| `rootful-legacy` | `SelectFlappy_1.0.0_rootful-legacy.deb` | 12.0–13.x | arm64 |
+| `rootless` | `SelectFlappy_1.0.1_rootless.deb` | 15.0+ | arm64 (совместим с arm64e) |
+| `rootful` | `SelectFlappy_1.0.1_rootful.deb` | 14.0+ | arm64 (совместим с arm64e) |
+| `rootful-legacy` | `SelectFlappy_1.0.1_rootful-legacy.deb` | 12.0–13.x | arm64 |
 
 Пакет добавлен в Sileo-источник **sayadev** (репозиторий [SelectBlocks](https://github.com/dinaxy148822822-create/SelectBlocks)) рядом с SelectBlocks и SelectPacman. Канонические адреса — GitHub Pages (без зависимости от `raw.githubusercontent.com`):
 
@@ -116,7 +116,7 @@ tests/                    переносимые и CI-тесты
 ## Что проверено, а что нет
 
 - **Проверено локально:** переносимая логика (`test_game.c`), рендерер (`test_render.c`), синтез звука (`test_sound.c`), палитра (`test_intro_colors.c`), JS-выбор слов (`test_selection.js`), пиксельные глифы (`test_glyphs.js`), проверки исходников и метаданных (`test_intro_source.py`, `test_variants.py`).
-- **Проверено для релиза `v1.0.0`:** пакеты собраны локально указанным выше способом и проверены скриптом (структура `ar`, `control` из `packaging/`, `data.tar.gz` с путями `var/jb` для rootless, XML-`SelectFlappy.plist` с фильтром `com.apple.UIKit`, Mach-O ARM64 dylib с `LC_ID_DYLIB` и ad-hoc подписью, SHA-256). Workflow «Build DEB» настроен на `ubuntu-24.04` с Theos и Linux-тулчейном, но пока отключён из-за сбоя очередей GitHub Actions; при ручном запуске пересоберёт все три варианта и заменит ассеты релиза (тогда нужно обновить SHA-256 в источнике sayadev).
+- **Проверено для релиза `v1.0.1`:** пакеты собраны локально указанным выше способом и проверены скриптом (структура `ar`, `control` из `packaging/`, `data.tar.gz` с путями `var/jb` для rootless, XML-`SelectFlappy.plist` с фильтром `com.apple.UIKit`, Mach-O ARM64 dylib с `LC_ID_DYLIB` и ad-hoc подписью, SHA-256). Workflow «Build DEB» настроен на `ubuntu-24.04` с Theos и Linux-тулчейном, но пока отключён из-за сбоя очередей GitHub Actions; при ручном запуске пересоберёт все три варианта и заменит ассеты релиза (тогда нужно обновить SHA-256 в источнике sayadev).
 - **Не проверено:** поведение на реальном устройстве — оверлей и хуки в конкретных приложениях, ощущения от управления и плавности, воспроизведение звука через `SystemSoundID` на iOS 12–16, совместимость с конкретными джейлбрейками и версиями инжектора.
 
 Известные ограничения, унаследованные от подхода SelectBlocks: игра запускается только из полей `UITextView`, `UITextField` и `WKWebView` (не из произвольных экранов), не запускается в SpringBoard и «Настройках», не работает в защищённых полях ввода, не открывается повторно раньше чем через 2 секунды после закрытия. Это компактная оригинальная вариация жанра «одна кнопка», а не эмулятор аркадного автомата.
