@@ -38,7 +38,7 @@
 
 ## Совместимость и установка
 
-Готовые `.deb` собираются GitHub Actions (workflow «Build DEB» на `macos-15` с Xcode-тулчейном) и прикладываются к релизу [v1.0.0](https://github.com/dinaxy148822822-create/SelectFlappy/releases/tag/v1.0.0):
+Готовые `.deb` собираются GitHub Actions (workflow «Build DEB» на `macos-15-intel` с Xcode-тулчейном) и прикладываются к релизу [v1.0.0](https://github.com/dinaxy148822822-create/SelectFlappy/releases/tag/v1.0.0):
 
 | Вариант | Пакет | iOS | Архитектуры |
 |---|---|---|---|
