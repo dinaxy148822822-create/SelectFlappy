@@ -38,7 +38,7 @@
 
 ## Совместимость и установка
 
-Готовые `.deb` прикладываются к релизу [v1.0.0](https://github.com/dinaxy148822822-create/SelectFlappy/releases/tag/v1.0.0). Из-за затянувшейся очереди GitHub Actions macOS-раннеры так и не запустились, поэтому пакеты собраны локально: `Tweak.xm` прогнан через `logos.pl`, скомпилирован и слинкован LLVM/Clang 23.1.7 с iOS SDK, подписан ad-hoc (`rcodesign`), упакован в `ar`/`tar.gz`. В бинарнике один срез **arm64** — он загружается и на arm64-устройствах, и на arm64e (обратная совместимость ABI); при сборке через `Makefile`/CI в нём будет два среза, `arm64` и `arm64e`.
+Готовые `.deb` прикладываются к релизу [v1.0.0](https://github.com/dinaxy148822822-create/SelectFlappy/releases/tag/v1.0.0). Из-за затянувшейся очереди GitHub Actions macOS-раннеры так и не запустились, поэтому пакеты собраны локально: `Tweak.xm` прогнан через `logos.pl`, скомпилирован и слинкован LLVM/Clang 23.1.7 с iOS SDK, подписан ad-hoc (`rcodesign`), упакован в `ar`/`tar.gz`. В бинарнике один срез **arm64** — он загружается и на arm64-устройствах, и на arm64e (обратная совместимость ABI); при сборке через `Makefile`/CI в нём будет два среза, `arm64` и `arm64e`. Каждый вариант собран под свою минимальную версию iOS (15.0 для `rootless`, 14.0 для `rootful`, 12.0 для `rootful-legacy`) и с корректной привязкой к `CydiaSubstrate`: в `rootless` — `@rpath/CydiaSubstrate.framework/CydiaSubstrate` и rpath-пути `/var/jb/Library/Frameworks`, `/var/jb/usr/lib`, `@loader_path/.jbroot/...`; в `rootful` и `rootful-legacy` — `/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate`.
 
 | Вариант | Пакет | iOS | Архитектуры в v1.0.0 |
 |---|---|---|---|
