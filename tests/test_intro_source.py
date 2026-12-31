@@ -37,7 +37,6 @@ assert 'const double step=1.0/120.0' in source
 assert 'CACurrentMediaTime()' in source
 assert 'frame>0.1' in source
 assert 'UIGestureRecognizerStateEnded' in source
-assert 'self.link.paused=_paused;' in source
 assert 'self.link.paused=YES' in source
 assert '.link.paused=NO' in source
 assert '[self.link invalidate]' in source
@@ -49,20 +48,27 @@ assert 'kCGInterpolationNone' in source
 assert 'CGImageRelease(image)' in source
 assert 'free(_pixels)' in source
 assert 'calloc((size_t)FL_W*FL_H*4,1)' in source
-# Full-screen board: aspect-fill cover, correct top-down orientation in UIKit, no FLAP key.
-assert 'CGFloat scale=MAX(size.width/(CGFloat)FL_W,size.height/(CGFloat)FL_H);' in source
+# Inset game board: aspect-fit inside the safe area, correct top-down orientation in UIKit.
+assert 'CGFloat scale=MIN(size.width/(CGFloat)FL_W,size.height/(CGFloat)FL_H);' in source
 assert 'CGContextTranslateCTM(c,ox,oy+drawH);' in source
 assert 'CGContextScaleCTM(c,1.0,-1.0);' in source
 assert 'CGContextDrawImage(c,CGRectMake(0,0,drawW,drawH),image);' in source
 assert 'flapButton' not in source and 'flapHeight' not in source and 'RetroPanel' not in source
+assert 'pauseButton' not in source and 'pauseAction' not in source and 'restartAction' not in source
+assert 'caption:@"PAUSE"' not in source and 'caption:@"RESET"' not in source
 assert 'SPOverlayView' in source and 'return hit==self?nil:hit;' in source
 assert 'constraintEqualToAnchor:self.view.leadingAnchor' in source and 'constraintEqualToAnchor:self.view.topAnchor' in source
-# Flap input: touch-down anywhere on the full-screen field, with a post-death guard.
-assert 'if(_closing||_entryRunning||_paused)return;' in source
+assert 'self.board.topAnchor constraintEqualToAnchor:root.bottomAnchor constant:8' in source
+assert 'self.board.bottomAnchor constraintEqualToAnchor:self.status.topAnchor constant:-8' in source
+assert 'exitButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12' in source
+assert 'exitButton.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-6' in source
+# Flap input: touch-down on the field, first tap resumes a paused game, post-death guard.
+assert 'if(_closing||_entryRunning)return;' in source
+assert 'if(_paused){_paused=NO;' in source
 assert 'if(_game.phase==FL_PHASE_OVER&&_game.stateTime<=0.45)return;' in source
 assert 'flPrimaryAction(&_game)' in source
 assert 'flGameValid(&temp)' in source
 assert 'flGameNew(&_game,arc4random())' in source
 assert 'SelectFlappy.state.v1' in source and 'SelectFlappy.best.v1' in source
 assert 'if(![self.status.text isEqualToString:status])self.status.text=status;' in source
-print('PASS: intro colors, display-link pacing, 120 Hz steps, full-screen upright board, touch-down field controls and cleanup.')
+print('PASS: intro colors, display-link pacing, 120 Hz steps, inset upright board, bottom-left EXIT, touch-down field controls and cleanup.')

@@ -16,7 +16,7 @@ for variant, (arch, dependency) in configs.items():
     assert dependency in props['Depends'], variant
     assert props['Package'] == 'local.selectflappy', variant
     assert props['Name'] == 'SelectFlappy', variant
-    assert props['Version'] == '1.0.2', variant
+    assert props['Version'] == '1.0.3', variant
     assert props['Section'] == 'Tweaks', variant
     assert props['Maintainer'] == 'Local Build' and props['Author'] == 'Local Build', variant
     assert 'mobilesubstrate' in props['Depends'], variant

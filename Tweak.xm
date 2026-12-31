@@ -96,8 +96,9 @@ static void PixelText(NSString *text,CGPoint origin,CGFloat scale,UIColor *color
  CGDataProviderRef provider=CGDataProviderCreateWithData(NULL,_pixels,(size_t)FL_W*FL_H*4,NULL);
  CGImageRef image=CGImageCreate(FL_W,FL_H,8,32,FL_W*4,space,(CGBitmapInfo)(kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big),provider,NULL,true,kCGRenderingIntentDefault);
  CGDataProviderRelease(provider);CGColorSpaceRelease(space);if(!image)return;
- // Cover the whole screen, cropping the sides on tall phones instead of letterboxing.
- CGFloat scale=MAX(size.width/(CGFloat)FL_W,size.height/(CGFloat)FL_H);
+ // Fit the whole 144x256 field inside the view without cropping or stretching.
+ [[UIColor colorWithWhite:.075 alpha:1] setFill];UIRectFill(CGRectMake(0,0,size.width,size.height));
+ CGFloat scale=MIN(size.width/(CGFloat)FL_W,size.height/(CGFloat)FL_H);
  CGFloat drawW=FL_W*scale,drawH=FL_H*scale;
  CGFloat ox=round((size.width-drawW)/2.0),oy=round((size.height-drawH)/2.0);
  CGContextSaveGState(c);
@@ -113,7 +114,7 @@ static void PixelText(NSString *text,CGPoint origin,CGFloat scale,UIColor *color
 }
 - (void)dealloc {free(_pixels);}
 @end
-// Transparent container above the full-screen board: taps land on controls, empty areas fall through to the field.
+// Transparent container above the field: taps land on controls, empty areas fall through.
 @interface SPOverlayView : UIView
 @end
 @implementation SPOverlayView
@@ -164,7 +165,6 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
 @property(nonatomic,strong) SPAudio *audio;
 @property(nonatomic,strong) SPControl *soundButton;
 @property(nonatomic,strong) SPOverlayView *surface;
-@property(nonatomic,strong) UIButton *pauseButton;
 @property(nonatomic,strong) SPFlappyBoard *board;
 @property(nonatomic,strong) UILabel *logo;
 @property(nonatomic,strong) UILabel *introWord;
@@ -190,11 +190,10 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
  if(!valid)flGameNew(&_game,arc4random());
  _paused=valid&&_game.phase!=FL_PHASE_OVER;
  _best=(int)[d integerForKey:@"SelectFlappy.best.v1"];if(_best<0)_best=0;_game.best=MAX(_game.best,_best);
- // Full-bleed game board behind a transparent control overlay.
+ // Inset game board behind a transparent control overlay; it fits fully inside the safe area.
  SPOverlayView *surface=[[SPOverlayView alloc]init];self.surface=surface;surface.translatesAutoresizingMaskIntoConstraints=NO;surface.backgroundColor=UIColor.clearColor;[self.view addSubview:surface];
  [NSLayoutConstraint activateConstraints:@[[surface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[surface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[surface.topAnchor constraintEqualToAnchor:self.view.topAnchor],[surface.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]]];
  self.board=[[SPFlappyBoard alloc]init];self.board.translatesAutoresizingMaskIntoConstraints=NO;self.board.game=&_game;self.board.onTap=^{[weakSelf tapFlap];};[surface addSubview:self.board];
- [NSLayoutConstraint activateConstraints:@[[self.board.leadingAnchor constraintEqualToAnchor:surface.leadingAnchor],[self.board.trailingAnchor constraintEqualToAnchor:surface.trailingAnchor],[self.board.topAnchor constraintEqualToAnchor:surface.topAnchor],[self.board.bottomAnchor constraintEqualToAnchor:surface.bottomAnchor]]];
  UILayoutGuide *safe=self.view.safeAreaLayoutGuide;
  UIStackView *root=[[UIStackView alloc]init];root.axis=UILayoutConstraintAxisVertical;root.spacing=6;root.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;root.translatesAutoresizingMaskIntoConstraints=NO;[surface addSubview:root];
  [NSLayoutConstraint activateConstraints:@[[root.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],[root.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],[root.topAnchor constraintEqualToAnchor:safe.topAnchor constant:6]]];
@@ -205,12 +204,13 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
  self.soundButton=(SPControl *)[self button:@"Звук" caption:self.audio.enabled?@"SND":@"OFF" utility:YES prominent:self.audio.enabled action:^{[weakSelf toggleSound];}];[self.soundButton.widthAnchor constraintEqualToConstant:48].active=YES;
  self.soundButton.accessibilityLabel=self.audio.enabled?@"Выключить звуки":@"Включить звуки";
  UIStackView *headingRow=[[UIStackView alloc]initWithArrangedSubviews:@[leftBalance,title,self.soundButton]];headingRow.spacing=8;[headingRow.heightAnchor constraintEqualToConstant:44].active=YES;[root addArrangedSubview:headingRow];
- self.pauseButton=[self button:@"Пауза" caption:@"PAUSE" utility:YES prominent:YES action:^{[weakSelf pauseAction];}];
- NSArray *utilities=@[self.pauseButton,[self button:@"Новая игра" caption:@"RESET" utility:YES prominent:NO action:^{[weakSelf restartAction];}],[self button:@"Выйти" caption:@"EXIT" utility:YES prominent:NO action:^{[weakSelf closeGame];}]];
- UIStackView *toolbar=[[UIStackView alloc]initWithArrangedSubviews:utilities];toolbar.spacing=8;toolbar.distribution=UIStackViewDistributionFillEqually;[toolbar.heightAnchor constraintEqualToConstant:44].active=YES;[root addArrangedSubview:toolbar];
- // Status text floats over the bottom of the field; the whole field is the flap input.
+ // Status line above the bottom row; the exit key sits in the bottom-left corner.
  self.status=[[UILabel alloc]init];self.status.font=[UIFont systemFontOfSize:14 weight:UIFontWeightMedium];self.status.textColor=[UIColor colorWithWhite:.92 alpha:1];self.status.textAlignment=NSTextAlignmentCenter;[self.status.heightAnchor constraintEqualToConstant:20].active=YES;self.status.translatesAutoresizingMaskIntoConstraints=NO;self.status.adjustsFontSizeToFitWidth=YES;self.status.minimumScaleFactor=.85;self.status.lineBreakMode=NSLineBreakByTruncatingTail;self.status.userInteractionEnabled=NO;self.status.layer.shadowColor=UIColor.blackColor.CGColor;self.status.layer.shadowOpacity=.85;self.status.layer.shadowRadius=2;self.status.layer.shadowOffset=CGSizeMake(0,1);[surface addSubview:self.status];
- [NSLayoutConstraint activateConstraints:@[[self.status.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],[self.status.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],[self.status.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-6]]];
+ [NSLayoutConstraint activateConstraints:@[[self.status.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],[self.status.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],[self.status.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-52]]];
+ SPControl *exitButton=(SPControl *)[self button:@"Выйти" caption:@"EXIT" utility:YES prominent:NO action:^{[weakSelf closeGame];}];exitButton.translatesAutoresizingMaskIntoConstraints=NO;[surface addSubview:exitButton];
+ [NSLayoutConstraint activateConstraints:@[[exitButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],[exitButton.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-6],[exitButton.widthAnchor constraintEqualToConstant:92],[exitButton.heightAnchor constraintEqualToConstant:40]]];
+ // Fit the field between the header and the bottom row with small side margins.
+ [NSLayoutConstraint activateConstraints:@[[self.board.leadingAnchor constraintEqualToAnchor:surface.leadingAnchor constant:12],[self.board.trailingAnchor constraintEqualToAnchor:surface.trailingAnchor constant:-12],[self.board.topAnchor constraintEqualToAnchor:root.bottomAnchor constant:8],[self.board.bottomAnchor constraintEqualToAnchor:self.status.topAnchor constant:-8]]];
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(background:) name:UIApplicationWillResignActiveNotification object:nil];
  self.link=[CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];self.link.preferredFramesPerSecond=60;[self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
  [self refresh];
@@ -282,24 +282,12 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
  if(ev&FL_EV_SCORE)[self.audio play:SPFX_SCORE];
  if(ev&FL_EV_FLAP)[self.audio play:SPFX_FLAP];
 }
-// Every tap on the full-screen field flies on touch-down.
+// Every tap on the field flies on touch-down; a paused game resumes on the first tap.
 - (void)tapFlap {
- if(_closing||_entryRunning||_paused)return;
+ if(_closing||_entryRunning)return;
+ if(_paused){_paused=NO;_accumulator=0.0;_lastTick=CACurrentMediaTime();self.link.paused=NO;[self refresh];return;}
  if(_game.phase==FL_PHASE_OVER&&_game.stateTime<=0.45)return;
  flPrimaryAction(&_game);[self processEvents];[self persist];[self refresh];
-}
-- (void)pauseAction {
- if(_closing||_game.phase==FL_PHASE_OVER)return;
- _paused=!_paused;_accumulator=0.0;_lastTick=CACurrentMediaTime();self.link.paused=_paused;
- [self persist];[self refresh];
-}
-- (void)restartAction {
- if(_closing)return;
- BOOL wasPaused=_paused;_paused=YES;_accumulator=0.0;self.link.paused=YES;[self refresh];
- UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Новая игра?" message:@"Текущая партия будет сброшена." preferredStyle:UIAlertControllerStyleAlert];__weak __typeof__(self) w=self;
- [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x){SPGameController *s=w;if(s){s->_paused=wasPaused;s->_accumulator=0.0;s->_lastTick=CACurrentMediaTime();s.link.paused=wasPaused;[s refresh];}}]];
- [a addAction:[UIAlertAction actionWithTitle:@"Начать" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){SPGameController *s=w;if(s){[s persist];flGameNew(&s->_game,arc4random());s->_game.best=s->_best;s->_paused=NO;s->_accumulator=0.0;s->_lastTick=CACurrentMediaTime();s.link.paused=NO;[s persist];[s refresh];}}]];
- [self presentViewController:a animated:YES completion:nil];
 }
 - (void)tick:(CADisplayLink *)link {
  [self updateIntroColors];
@@ -319,14 +307,12 @@ static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
  _best=MAX(_best,_game.best);_game.best=_best;
  NSString *status;
  if(_game.phase==FL_PHASE_OVER)status=@"Игра окончена · коснись поля — начнём заново";
- else if(_paused)status=@"Пауза · нажми PLAY";
+ else if(_paused)status=@"Пауза · коснись поля, чтобы продолжить";
  else if(_game.phase==FL_PHASE_READY)status=@"Приготовься!";
  else if(_game.phase==FL_PHASE_DYING)status=@"Ой!";
  else status=@"Коснись поля, чтобы взлететь";
  if(![self.status.text isEqualToString:status])self.status.text=status;
- self.board.alpha=_paused?.20:1;
- SPControl *pause=(SPControl *)self.pauseButton;NSString *caption=_paused?@"PLAY":@"PAUSE";
- if(![pause.caption isEqualToString:caption]){pause.caption=caption;pause.accessibilityLabel=_paused?@"Продолжить игру":@"Пауза";[pause setNeedsDisplay];}
+ self.board.alpha=_paused?.35:1;
  [self.board setNeedsDisplay];
 }
 - (void)persist {NSUserDefaults *d=NSUserDefaults.standardUserDefaults;_best=MAX(_best,_game.best);_game.best=_best;[d setInteger:_best forKey:@"SelectFlappy.best.v1"];[d setObject:[NSData dataWithBytes:&_game length:sizeof _game] forKey:@"SelectFlappy.state.v1"];}

@@ -1,6 +1,6 @@
 Package: local.selectflappy
 Name: SelectFlappy
-Version: 1.0.2
+Version: 1.0.3
 Architecture: iphoneos-arm64
 Description: One-button pixel-art flying game with chiptune effects and multilingual selection triggers. rootless iOS 15+; arm64 and modern arm64e.
 Maintainer: Local Build
